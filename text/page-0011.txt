@@ -24,7 +24,6 @@
 116. 'This luckless fete at the ambassador's deprives me of a pleasure and interrupts you.
 117. I am very sorry to leave your enchanting party,'
 118. he said to Anna Pavlovna.
-
 119. His daughter, Princess Ellen, lightly holding the folds of her gown, passed between the chairs, and the smile glowed more brightly than ever on her handsome face.
 120. Pierre looked with rapturous, almost frightened eyes at this beautiful creature as she passed them.
 121. 'Very lovely!'
@@ -36,10 +35,13 @@
 127. he said.
 128. 'Here he has been staying with me for a month, and this is the first time I have seen him in society.
 129. Nothing's so necessary for a young man as the society of clever women.'
+
 # Chapter 4
+
 1. Anna Pavlovna smiled and promised to look after Pierre, who was, she knew, related to Prince Vassily on his father's side.
 2. The elderly lady, who had been till then sitting by the aunt, got up hurriedly, and overtook Prince Vassily in the hall.
 3. All the affectation of interest she had assumed till now vanished.
+
 4. Her kindly, careworn face expressed nothing but anxiety and alarm.
 5. 'What have you to tell me, prince, of my Boris?'
 6. she said, catching him in the hall.

@@ -40,7 +40,7 @@ If the source recording is from ROdecaster Pro, then the file has been exported 
 
 ### Filenames and locations
 
-Each sentence recording is named `$PART.$CHAPTER.$SENTENCE.mp3` (or `.m4a` when direct from Voice Memo). They're saved to `~/git/warinpieces/audio/` on the Macbook. Along with their matching files in `descriptions/` and any updated `text/page-NNNN.txt`, they're then git committed, and pushed to GitHub, at https://github.com/todb/warinpieces (note, I need to move this to `hugesuccessllc` as the GH organization) for mostly backup purposes, seeing as I'm quite likely to die before the project is complete.
+Each sentence recording is named `$PART.$CHAPTER.$SENTENCE.mp3` (or `.m4a` when direct from Voice Memo). They're saved to `~/git/warinpieces/audio/` on the Macbook. Along with their matching files in `descriptions/` and any updated `text/page-NNNN.txt`, they're then git committed, and pushed to GitHub, at https://github.com/hugesuccessllc/warinpieces for mostly backup purposes, seeing as I'm quite likely to die before the project is complete.
 
 ## Metadata
 

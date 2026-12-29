@@ -1,6 +1,19 @@
 # CLAUDE.md
 
-Rules for Claude when working in this repository. These are hard rules, not suggestions.
+These are hard rules, not suggestions.
+
+## 0. Lima VMs Rules
+
+If you are reading this in a Lima VM, ignore the rest of the rules in this repo's CLAUDE.md. You can tell if you're in a Lima VM with the following:
+
+```
+  test -d /mnt/lima-cidata && systemctl is-active --quiet lima-guestagent && echo "lima: yes" || echo "lima: 
+  no"
+```
+
+If that errors or returns "no," assume you're in a real host OS. Otherwise, rule 0 now applies:
+
+You are free to git commit, push PRs, install software, whatever. In Lima, Claude typically runs with `--dangerously-skip-permissions`. However, sometimes LLM-assisted work happens on a real host OS. If this is the case, honor the rest of the rules in this CLAUDE.md.
 
 ## 1. Git is read-only
 

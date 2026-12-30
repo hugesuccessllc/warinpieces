@@ -115,7 +115,7 @@ module SeedIssues
     def issues
       out = gh('api', '--paginate', "repos/#{@repo}/issues?state=all&per_page=100",
                '--jq', '.[] | {number, title, body, pr: (.pull_request != null)}')
-      out.lines.map { |line| JSON.parse(line) }.reject { |i| i['pr'] }
+      out.lines.map { |line| JSON.parse(line) }
     end
 
     def create(title, body)
@@ -157,7 +157,9 @@ module SeedIssues
 
     by_key = all.to_h { |i| [i.key, i] }
     existing = client.issues
-    by_title = existing.to_h { |i| [i['title'], i] }
+    # Issues and pull requests share one number sequence, so both count toward
+    # the estimate, but only issues can match a title.
+    by_title = existing.reject { |i| i['pr'] }.to_h { |i| [i['title'], i] }
     next_number = (existing.map { |i| i['number'] }.max || 0) + 1
     numbers = {}
     created = []

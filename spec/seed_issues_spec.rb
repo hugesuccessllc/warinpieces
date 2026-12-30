@@ -134,6 +134,23 @@ RSpec.describe 'seed_issues.rb' do
       expect(output).to include('Only the repo owner can do these', 'Add labels.')
     end
 
+    it 'counts pull requests when estimating numbers, since they share the sequence' do
+      client = FakeClient.new(existing: [{ 'number' => 12, 'title' => 'Some PR', 'body' => '', 'pr' => true }])
+
+      _ok, output = run_with(manifest, client, create: false)
+
+      expect(output).to include('[+] #13 Spike')
+    end
+
+    it 'does not match an existing pull request by title' do
+      client = FakeClient.new(existing: [{ 'number' => 12, 'title' => 'Spike', 'body' => '', 'pr' => true }])
+
+      _ok, output = run_with(manifest, client, create: false)
+
+      expect(output).to include('[+] #13 Spike')
+      expect(output).not_to include('already exists')
+    end
+
     it 'creates every issue in order, then edits the epic and umbrella with their links' do
       client = FakeClient.new(existing: [{ 'number' => 10, 'title' => 'Old', 'body' => '' }])
 

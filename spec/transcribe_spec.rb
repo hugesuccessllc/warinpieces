@@ -278,6 +278,13 @@ RSpec.describe 'transcribe.rb' do
       expect(notes.size).to eq(2)
     end
 
+    it 'corrects Mile. wherever the checker would flag it, so the two share one table' do
+      ['about Mile. Georges', 'about Mile.', 'about Mile. de Georges'].each do |text|
+        expect(apply_ocr_fixes(text).first).to include('Mlle.')
+        expect(OCR_MISREADS.any? { |pattern, _replacement, _message| text.match?(pattern) }).to be(true)
+      end
+    end
+
     it 'removes stray OCR dash and < marks' do
       fixed, = apply_ocr_fixes("'And Lise, your wife? - ' 'She is going.' he said. < 'Next.'")
       expect(fixed).to eq("'And Lise, your wife?' 'She is going.' he said. 'Next.'")

@@ -91,12 +91,15 @@ OCR_NOISE = [
   [/\s*[<>]\s*/, ' ', 'stray "<" or ">" character'],
 ].freeze
 
-# Known OCR misreads of this book's French, auto-corrected. Each is a
-# plausible English word, so a spell-check would never catch them.
-OCR_FIXES = [
-  [/\bdue (?=d')/, 'duc ', '"due d\'..." is "duc d\'..." (OCR reads c as e)'],
-  [/\bMile\.(?= [A-Z])/, 'Mlle.', '"Mile." is "Mlle." (OCR drops an l)'],
-  [/\bMmc\./, 'Mme.', '"Mmc." is "Mme."'],
+# Known OCR misreads of this book's French, as [pattern, replacement, message].
+# Each is a plausible English word, so a spell-check would never catch them.
+# apply_ocr_fixes corrects them in running text, and check_sentence_run flags
+# them in an already-split page. The "Mile." lookahead covers both: running
+# text has a space after it, and a split sentence can end right at it.
+OCR_MISREADS = [
+  [/\bdue (?=d')/, 'duc ', '"due d\'..." is probably "duc d\'..." (OCR reads c as e)'],
+  [/\bMile\.(?=\s|\z)/, 'Mlle.', '"Mile." is probably "Mlle." (OCR drops an l)'],
+  [/\bMmc\./, 'Mme.', '"Mmc." is probably "Mme."'],
 ].freeze
 
 # Real hyphenated words that the line-end hyphen rejoin below would otherwise
@@ -108,7 +111,7 @@ def apply_ocr_fixes(text)
   # (with a count) so the caller can warn about it. Advisory, never fatal.
   text = text.dup
   notes = []
-  (OCR_NOISE + OCR_FIXES).each do |pattern, replacement, message|
+  (OCR_NOISE + OCR_MISREADS).each do |pattern, replacement, message|
     count = text.scan(pattern).size
     next if count.zero?
 
@@ -517,14 +520,6 @@ def split_into_sentences(text)
   sentences.reject(&:empty?)
 end
 
-# Known OCR misreads of this book's French, as [pattern, message]. Each is
-# a plausible English word, so a spell-check would never catch them.
-OCR_SUSPECTS = [
-  [/\bdue (?=d')/, '"due d\'..." is probably "duc d\'..." (OCR reads c as e)'],
-  [/\bMile\.(?=\s|\z)/, '"Mile." is probably "Mlle." (OCR drops an l)'],
-  [/\bMmc\./, '"Mmc." is probably "Mme."'],
-].freeze
-
 def suspect_sentence_break(text, next_text)
   # Returns a message if text/next_text look like one sentence that got cut
   # in two at a period that wasn't a sentence end (e.g. "...the actress,
@@ -586,7 +581,7 @@ def check_sentence_run(texts)
     warning = curly_quote_warning(text)
     problems << [:style, i, text, warning] if warning
 
-    OCR_SUSPECTS.each do |pattern, message|
+    OCR_MISREADS.each do |pattern, _replacement, message|
       problems << [:style, i, text, message] if text.match?(pattern)
     end
 

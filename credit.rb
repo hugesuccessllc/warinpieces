@@ -1,6 +1,6 @@
 #!/usr/bin/env ruby
 #
-# describe.rb: Generate episode descriptions for War in Pieces
+# credit.rb: Generate episode descriptions for War in Pieces
 # Uses config.yml for global settings and readers.csv for per-episode readers
 #
 # Directory layout:
@@ -15,17 +15,19 @@ require 'optparse'
 # CLI options
 force = false
 process_all = false
+clipboard = true
 target_episode = nil
 
 OptionParser.new do |opts|
   opts.on('--force', 'Overwrite existing descriptions') { force = true }
   opts.on('--all', 'Process every chapter, not just the latest recorded one') { process_all = true }
+  opts.on('--no-clipboard', 'Do not copy the first new description to the clipboard') { clipboard = false }
 end.parse!
 
 if ARGV.size == 1
   target_episode = ARGV[0]
 elsif ARGV.size > 1
-  abort "Usage: credit.rb [--force] [--all] [part.chapter.sentence]"
+  abort "Usage: credit.rb [--force] [--all] [--no-clipboard] [part.chapter.sentence]"
 end
 
 # Load global config
@@ -101,7 +103,7 @@ puts "[*] Processing #{episode_files.size} audio file(s)"
 first_generated = nil
 episode_files.each do |path|
   filename = File.basename(path)
-  match = filename.match(/^(\d+)\.(\d+)\.(\d+)\.(m4a|mp3)$/)
+  match = filename.match(AUDIO_NAME)
   next unless match
 
   part     = match[1].to_i
@@ -143,7 +145,7 @@ episode_files.each do |path|
 end
 
 # Copy the first newly generated description to the clipboard (macOS)
-if first_generated
+if first_generated && clipboard
   episode_id, description = first_generated
   begin
     IO.popen([PBCOPY], 'w') { |io| io.write(description) }

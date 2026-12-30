@@ -1,0 +1,430 @@
+# Manifest for seed_issues.rb. It turns automation-plan.md into GitHub issues.
+# {{key}} in a body becomes #NUMBER once that issue exists.
+# Titles carry the grouping because labels need write access to upstream.
+
+umbrella:
+  key: roadmap
+  title: "[Roadmap] A Dream of Automation"
+  body: |
+    The roadmap for the one-app version described in "A Dream of Automation" in episode-pipeline.md. It covers everything from "the sentence is ready to record" through "the episode is live and scheduled."
+
+    The plan is in automation-plan.md. Each epic below has task issues, and each task is one atomic chunk of work.
+
+    Suggested order of attack:
+
+    1. The Buzzsprout API spike, {{spike}}. It is the biggest unknown and can reshape everything else.
+    2. {{e0}}
+    3. {{e1}}, which can overlap with the foundations once the basics run.
+    4. {{e3}}, which is small and gives real data to test the Buzzsprout work against.
+    5. {{e2}}, the biggest single chunk.
+    6. {{e4}}, finishing the integration after the spike.
+    7. {{e5}}, the glue and polish.
+    8. {{e6}}, opportunistic.
+
+    Manual by design, with no issues here: transcription and verification of the text pages, and onboarding of guest readers (avatars and readers.csv entries). Both stay manual until after this roadmap is otherwise done.
+
+    Direction: the MVP is an app that works for War in Pieces. Keep an eye toward generalizing it into a push-button podcasting app, possibly for sale on the App Store. Content-specific things such as the sentence sequence, the description template, the reader list and the publishing host should stay in configuration and not in code. Generalization issues are marked post-MVP.
+
+    Decisions that shape the work: {{d_build}}, {{d_format}}, {{d_distribution}}, {{d_data}}, {{d_published}}, {{d_repo}}.
+
+    Related existing issues: #3 on failover publishing, #2 on the dead man's switch, and #11 on wrapping the transcribe.rb helpers in a module.
+
+epics:
+  - key: e0
+    title: "[Epic 0] Foundations"
+    body: |
+      Get to "I can build and run something on my own phone" before building anything real.
+
+      Estimate: 1 to 2 weekends (S). Source: automation-plan.md, Epic 0.
+
+      Assumptions from the plan: solo hobby-pace effort of 5 to 8 hours a week, no prior iOS experience, and AI-assisted coding against a real toolchain (Xcode), not a no-code builder.
+    tasks:
+      - key: t_xcode
+        title: "[Epic 0] Install Xcode on the Macbook"
+        body: |
+          Install Xcode and sign in with a free Apple ID.
+
+          Done when Xcode opens and lists the Apple ID under its accounts. The free account can sideload to a personal device but must rebuild about every 7 days. See {{d_distribution}} for when the paid program is worth it.
+      - key: t_hello_cable
+        title: "[Epic 0] Run a hello-world SwiftUI app on the iPhone over a cable"
+        body: |
+          Create a new SwiftUI app and run it on the iPhone with a cable connected.
+
+          Done when the app launches on the phone. This proves signing, developer mode on the phone, and the build loop.
+      - key: t_hello_wireless
+        title: "[Epic 0] Build and run on the iPhone over the local network"
+        body: |
+          Enable network debugging so builds install without a cable.
+
+          Done when a change in Xcode reaches the phone with the cable unplugged.
+
+  - key: e1
+    title: "[Epic 1] Data and sequencing engine"
+    body: |
+      Give the app the same "what is next" knowledge the manual process has today.
+
+      Estimate: about 1 week (M). It is the first epic with real unknowns. Source: automation-plan.md, Epic 1, and "Picking the next sentence" in episode-pipeline.md.
+    tasks:
+      - key: t_parse_text
+        title: "[Epic 1] Parse text/page-NNNN.txt into sentences in the app"
+        body: |
+          Read the numbered sentence format, including "# Chapter N" comment lines and the numbering restart at each chapter, and produce a list of part, chapter, sentence and text.
+
+          Done when the parser returns the same sentences, in the same order, as the Ruby tooling for every existing page. Where the pages come from is decided in {{d_data}}.
+      - key: t_load_config
+        title: "[Epic 1] Load config.yml and readers.csv in the app"
+        body: |
+          Read the default reader, start year, website, and the per-sentence reader map.
+
+          Done when the app exposes the same values credit.rb reads, and a malformed readers.csv header is reported. Keep the file names and keys configurable, per the Direction section of {{roadmap}}.
+      - key: t_next_sentence
+        title: "[Epic 1] Find the next sentence that has no audio file"
+        body: |
+          Port "Picking the next sentence": the next transcribed sentence in part, chapter, sentence order with no matching audio file.
+
+          Done when the result matches what the manual process would pick, including numeric ordering such as 1.10.1 after 1.9.1 and files with either .mp3 or .m4a extensions in any letter case.
+      - key: t_todays_sentence
+        title: "[Epic 1] Pick the sentence for today's date"
+        body: |
+          "A Dream of Automation" says the sentence to read is determined by what day it is today. Define how a calendar date maps to a sentence, given the start date and any days already banked ahead.
+
+          Done when the rule is written down in this issue and the app can show the sentence for any date.
+      - key: t_published_state
+        title: "[Epic 1] Know what is already published, not just recorded"
+        body: |
+          Implement the approach chosen in {{d_published}}.
+
+          Done when the app can tell recorded-and-published from recorded-but-unpublished for any sentence.
+      - key: t_sync_data
+        title: "[Epic 1] Get the text and config into the app"
+        body: |
+          Implement the data source chosen in {{d_data}}, either pulling text/, readers.csv and config.yml from GitHub on launch or bundling a snapshot with a hand update.
+
+          Done when a newly transcribed page shows up in the app without a code change.
+
+  - key: e2
+    title: "[Epic 2] Recording and local audio processing"
+    body: |
+      The biggest chunk of engineering, mirroring "Recording" and "Editing" in episode-pipeline.md.
+
+      Estimate: 2 to 3 weeks (L). Source: automation-plan.md, Epic 2.
+    tasks:
+      - key: t_display
+        title: "[Epic 2] Show the current sentence in large type"
+        body: |
+          A record screen that shows the sentence to read in a large font.
+
+          Done when a long sentence is readable at arm's length without scrolling on the target phone.
+      - key: t_ahead_behind
+        title: "[Epic 2] Browse a few sentences ahead and behind"
+        body: |
+          Let the reader move through neighboring sentences without losing the current one.
+
+          Done when the reader can step forward and back a few sentences and return to the current one. This supports banking several sentences in one sitting.
+      - key: t_record
+        title: "[Epic 2] Record audio with a record button"
+        body: |
+          Request microphone permission, set up the audio session, and record to a file with start and stop controls.
+
+          Done when a recording is saved on the device and plays back.
+      - key: t_takes
+        title: "[Epic 2] Keep multiple takes per sentence"
+        body: |
+          Allow more than one take for the same sentence without overwriting the earlier ones.
+
+          Done when two takes of one sentence both exist on the device.
+      - key: t_pick_take
+        title: "[Epic 2] Play back takes and pick one"
+        body: |
+          Let the reader listen to each take and mark one as the keeper.
+
+          Done when exactly one take per sentence is carried forward to processing.
+      - key: t_trim
+        title: "[Epic 2] Trim silence at the head and tail"
+        body: |
+          Detect leading and trailing silence, with AVFoundation or Accelerate or a simple energy threshold, and trim it.
+
+          Done when a take with a second of room tone on each end exports with a short, consistent lead-in and lead-out. Include a way to adjust the threshold.
+      - key: t_denoise_research
+        title: "[Epic 2] Spike: choose a noise-reduction approach"
+        body: |
+          Compare Apple's built-in voice isolation with a DSP approach. This roughly reproduces what Voice Memos "Studio Voice" does today and is the riskiest audio unknown.
+
+          Done when the options, a sample of each on the same recording, and a recommendation are written in this issue. Whether the system effect can be applied programmatically is part of the question.
+      - key: t_denoise
+        title: "[Epic 2] Apply the chosen noise reduction"
+        body: |
+          Implement the approach chosen in {{t_denoise_research}}.
+
+          Done when room noise on a real recording is audibly reduced without damaging the voice.
+      - key: t_loudness
+        title: "[Epic 2] Normalize loudness"
+        body: |
+          The Audacity workflow includes loudness normalization. Bring the same step into the app so every episode has a consistent level.
+
+          Done when two recordings at different input levels export at about the same loudness.
+      - key: t_export
+        title: "[Epic 2] Export in the chosen audio format"
+        body: |
+          Implement the export decided in {{d_format}}. iOS has no built-in MP3 encoder, so MP3 means bundling one.
+
+          Done when the exported file plays, has the right sample rate and channels, and is accepted by Buzzsprout.
+      - key: t_split_banked
+        title: "[Epic 2] Split one recording of several sentences into per-sentence files"
+        body: |
+          Today several sentences are sometimes recorded in one take and split afterwards in Audacity. Support that in the app.
+
+          Done when one long recording can be cut at chosen points and each piece is assigned to a sentence. Optional for the MVP.
+
+  - key: e3
+    title: "[Epic 3] Metadata generation"
+    body: |
+      Mostly porting existing, well-understood logic from credit.rb.
+
+      Estimate: 2 to 4 days (S/M). Source: automation-plan.md, Epic 3, and the Metadata section of episode-pipeline.md.
+    tasks:
+      - key: t_template
+        title: "[Epic 3] Port the description template"
+        body: |
+          Reimplement the template that credit.rb fills with part, chapter, sentence, start year and website.
+
+          Done when the output matches credit.rb's byte for byte on the golden fixtures from {{x_golden}}. Keep the template in configuration so it can be replaced later.
+      - key: t_credit
+        title: "[Epic 3] Port the reader credit logic"
+        body: |
+          The default reader gets "This episode was read by NAME." A guest also gets the special-thanks sentence.
+
+          Done when both forms match credit.rb's output.
+      - key: t_reader_picker
+        title: "[Epic 3] Add a reader picker to the recording flow"
+        body: |
+          A picker that defaults to the usual reader and lists the readers already in readers.csv.
+
+          Done when picking a guest records the choice for that sentence. Onboarding a new guest stays manual.
+      - key: t_title
+        title: "[Epic 3] Generate the episode title"
+        body: |
+          Titles are PART.CHAPTER.SENTENCE, such as 1.3.11.
+
+          Done when the title for any sentence matches its filename stem.
+      - key: t_filename
+        title: "[Epic 3] Name the audio file PART.CHAPTER.SENTENCE"
+        body: |
+          Save each finished recording as PART.CHAPTER.SENTENCE with the extension chosen in {{d_format}}.
+
+          Done when the saved name matches the convention used in audio/ and sorts correctly with the existing files.
+
+  - key: e4
+    title: "[Epic 4] Buzzsprout integration"
+    body: |
+      The biggest external unknown in the plan. Do the spike first, before sinking time into the audio work.
+
+      Estimate: spike 1 to 2 days, full integration 3 to 5 days (M). The API is documented at https://github.com/Buzzsprout/buzzsprout-api. Source: automation-plan.md, Epic 4.
+
+      Related: #3 on failover publishing and {{t_selfhost}} on self-hosting.
+    tasks:
+      - key: spike
+        first: true
+        title: "[Epic 4] Spike: confirm the Buzzsprout API can upload and schedule episodes"
+        body: |
+          Read the API documentation at https://github.com/Buzzsprout/buzzsprout-api and answer each of these in a comment on this issue, with a link to the documentation for each answer:
+
+          1. Can it upload an audio file?
+          2. Can it set a title and a description?
+          3. Can it set a scheduled publish date and time, and not only publish immediately?
+          4. How does authentication work, and what does a token allow?
+          5. What are the rate limits?
+          6. What does the episode list return, and can it tell published from scheduled?
+
+          If scheduled publish is not supported, {{e4}} and {{e5}} both grow, and {{t_selfhost}} becomes worth pulling forward. This is the first issue in the order because it can reshape the rest of the plan.
+      - key: t_curl_upload
+        title: "[Epic 4] Do one full upload by hand with curl"
+        body: |
+          Get API credentials and upload one real episode with curl or Postman before writing any app code against the API.
+
+          Done when an episode created this way appears in the feed. Do not paste the token anywhere public.
+      - key: t_keychain
+        title: "[Epic 4] Store the Buzzsprout token in the iOS Keychain"
+        body: |
+          The app needs the API token on the device without it ever entering the repo or the bundle.
+
+          Done when the token is entered once, kept in the Keychain, and can be replaced. Related to the credential-sharing plan in #2.
+      - key: t_upload_client
+        title: "[Epic 4] Build the upload client"
+        body: |
+          Upload an audio file with a title and description to Buzzsprout from the app.
+
+          Done when an episode recorded and processed in the app reaches Buzzsprout as a draft.
+      - key: t_schedule
+        title: "[Epic 4] Set the scheduled publish date and time"
+        body: |
+          Schedule the uploaded episode for a chosen date and time.
+
+          Done when the episode appears in Buzzsprout scheduled for that moment. Depends on the answer to question 3 in {{spike}}.
+      - key: t_one_per_day
+        title: "[Epic 4] Refuse to schedule two episodes on the same calendar day"
+        body: |
+          The README says one sentence is released per calendar day, and two sentences must never share one. Check the scheduled date against the episodes already scheduled or published before sending it.
+
+          Done when scheduling a second episode for an occupied day is blocked with a clear message. Related to #3.
+
+  - key: e5
+    title: "[Epic 5] End-to-end flow and polish"
+    body: |
+      Wire the epics into the single-tap flow from "A Dream of Automation": present, record, auto-trim and denoise, save, upload, title and describe, schedule, confirm.
+
+      Estimate: about 1 week (M). Source: automation-plan.md, Epic 5.
+    tasks:
+      - key: t_flow
+        title: "[Epic 5] Wire present, record, process, upload and schedule into one flow"
+        body: |
+          Connect the pieces from {{e1}}, {{e2}}, {{e3}} and {{e4}} so one pass takes a sentence from the screen to a scheduled episode.
+
+          Done when a real sentence goes end to end with the only human steps being the recording and the final approval.
+      - key: t_review
+        title: "[Epic 5] Add the final review-before-publish step"
+        body: |
+          Show the title, description, audio, and scheduled time for approval before anything is sent.
+
+          Done when nothing is uploaded or scheduled without an explicit approval.
+      - key: t_errors
+        title: "[Epic 5] Handle network failures with clear errors"
+        body: |
+          The flow now depends on live APIs instead of a browser driven by hand. Show what failed and what state the episode is in.
+
+          Done when a dropped connection mid-upload leaves no ambiguity about whether the episode exists.
+      - key: t_resume
+        title: "[Epic 5] Retry and resume interrupted uploads"
+        body: |
+          Let a failed upload be retried without recording again or creating a duplicate episode.
+
+          Done when an interrupted upload can be resumed or restarted and ends with exactly one episode.
+
+  - key: e6
+    title: "[Epic 6] Stretch goals"
+    body: |
+      Not required for the MVP. Source: automation-plan.md, Epic 6, and "Future changes" in episode-pipeline.md.
+    tasks:
+      - key: t_git_push
+        title: "[Epic 6] Commit and push audio, descriptions and text from the app"
+        body: |
+          Automate the git commit and push of audio/, descriptions/ and text/ so the GitHub backup does not need the Macbook.
+
+          Done when a finished episode lands in the repo without a laptop.
+      - key: t_onboard
+        title: "[Epic 6] In-app guest reader onboarding"
+        body: |
+          Avatar capture and the readers.csv entry, inside the app.
+
+          Deliberately deferred. Onboarding stays manual until the rest of the roadmap is realized.
+      - key: t_selfhost
+        title: "[Epic 6] Explore self-hosting the feed and site"
+        body: |
+          Investigate Castopod or a bespoke RSS feed and website. A cheap VPS costs about the same as a Buzzsprout Pro account, and a basic feed might run on a free cloud tier.
+
+          Done when the options, the maintenance burden, and the cost are written down. Closely related to #3, where the minimum need is a place to publish the RSS feed if Buzzsprout is down.
+      - key: t_fediverse
+        title: "[Epic 6] Make a self-hosted feed Fediverse-aware"
+        body: |
+          If the project self-hosts, the feed and site should be Fediverse-aware.
+
+          Done when a self-hosted design includes it. Blocked on {{t_selfhost}}.
+
+decisions:
+  - key: d_build
+    title: "[Decision] Native SwiftUI or a cross-platform framework"
+    body: |
+      The plan recommends native SwiftUI for direct access to AVFoundation for recording and trimming, and the simplest personal-device install. A cross-platform framework would only be chosen for a specific blocker.
+
+      Record the decision and the reason here. It affects {{e0}} and {{e2}}.
+  - key: d_format
+    title: "[Decision] MP3 or AAC/M4A as the single audio format"
+    body: |
+      iOS has no built-in MP3 encoder, so MP3 means bundling one. Voice Memos already produces M4A. The audio/ directory already holds both extensions.
+
+      The choice touches filenames, the files in audio/, Buzzsprout uploads and {{t_export}}. Decide early and record it here.
+  - key: d_distribution
+    title: "[Decision] How the app is distributed"
+    body: |
+      Options: the author's own phone only, shared with guest readers, or the App Store at roughly $1.99. A free Apple ID can sideload but must rebuild about every 7 days. Anything beyond personal use needs the paid Apple Developer Program.
+
+      Record the decision here. It affects {{e0}} and the post-MVP generalization issues.
+  - key: d_data
+    title: "[Decision] Where the app gets text, readers.csv and config.yml"
+    body: |
+      Either pull them from GitHub on launch, or bundle a snapshot and update it by hand.
+
+      Record the decision here. It drives {{t_sync_data}} and {{t_parse_text}}.
+  - key: d_published
+    title: "[Decision] How the app learns what is published"
+    body: |
+      Either scan local state, or ask Buzzsprout for its episode list. The second depends on the answer to question 6 in {{spike}}.
+
+      Record the decision here. It drives {{t_published_state}}.
+  - key: d_repo
+    title: "[Decision] Where the app code lives"
+    body: |
+      This repository, or a new one. A generalized public app points toward a new repository. Issues can be moved later with gh issue transfer.
+
+      Record the decision here.
+
+extras:
+  - key: x_missing_audio
+    title: "Audio file for 1.1.64 is missing"
+    body: |
+      POST-RECORDING-FIXES.md notes that every audio file from 1.1.1 to 1.1.161 exists except 1.1.64, which is "That famous Prussian neutrality is a mere snare."
+
+      Done when the sentence is recorded and added, or this issue records why it is absent.
+  - key: x_ch3_audit
+    title: "Finish the Chapter 3 audit in POST-RECORDING-FIXES.md"
+    body: |
+      Chapters 1 and 2 were audited against the DJVU source and recorded in POST-RECORDING-FIXES.md. Chapter 3 is marked in progress.
+
+      Done when Chapter 3 has a numbering verdict and a table of any text changes, in the same format.
+  - key: x_golden
+    title: "Golden fixtures so the Ruby and Swift description generators agree"
+    body: |
+      Capture credit.rb's output for a set of sentences, including a default-reader episode and a guest episode, as fixtures. Use them to test the Swift port in {{t_template}} and {{t_credit}}.
+
+      Done when the fixtures live in the repo and credit.rb is tested against them.
+  - key: x_ci
+    title: "Run the specs on macOS in CI"
+    body: |
+      The shell specs run awk under gawk --posix and check for bash 3.2 constructs, but they only prove macOS compatibility when run on macOS. Add a GitHub Actions job on macos-latest next to ubuntu-latest that runs bundle exec rspec.
+
+      Done when both jobs pass on a pull request.
+  - key: x_survey
+    title: "Survey existing push-button podcast recording apps"
+    body: |
+      Before generalizing the app, check whether a push-button record, minimal-edit and publish app already exists. Note what it does, its price, and which hosts it supports.
+
+      Done when the findings are written in this issue with links.
+  - key: x_config
+    title: "[Post-MVP] Move the template, sequence source and readers into app configuration"
+    body: |
+      For a generalized app, content-specific things stay out of code: the description template, where the sequence of items comes from, and the reader list.
+
+      Done when War in Pieces is one configuration of the app and a second, different show could be set up without code changes.
+  - key: x_host
+    title: "[Post-MVP] Put the Buzzsprout client behind a host interface"
+    body: |
+      A generalized app should be able to publish to more than one host. Define an interface for upload, metadata and scheduling that the Buzzsprout client implements.
+
+      Done when {{e4}}'s client sits behind the interface and a second host could be added without touching the flow.
+
+comments:
+  - issue: 2
+    body: |
+      Status note, written by Claude on todb's request and posted from the todborg account.
+
+      The automation roadmap {{roadmap}} includes {{t_keychain}}, which stores the Buzzsprout API token on the device. Whatever process comes out of this issue for sharing credentials should cover that token too.
+  - issue: 3
+    body: |
+      Status note, written by Claude on todb's request and posted from the todborg account.
+
+      Related issues from the automation roadmap {{roadmap}}: {{spike}} confirms what the Buzzsprout API can do, {{t_one_per_day}} enforces one episode per calendar day when scheduling, and {{t_selfhost}} explores hosting the feed ourselves. This issue is still being considered.
+
+human_todo:
+  - "Add labels if you want them, for example epic, decision, spike and post-MVP. Titles carry the grouping until then."
+  - "Link the task issues to their epics as native sub-issues if you want the GitHub sub-issue view. The epic bodies already list them as task lists."
+  - "Assign issues, and decide whether any should move to a new repository."

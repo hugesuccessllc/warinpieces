@@ -41,7 +41,7 @@ def normalize_for_diff(text)
   text.strip
 end
 
-def source_word_diff(page_num, start_line, end_line, transcribed_sentences)
+def source_word_diff(start_line, end_line, transcribed_sentences)
   source = normalize_for_diff(extract_page_text(start_line, end_line))
   transcribed = normalize_for_diff(transcribed_sentences.map { |_, s| s }.join(' '))
 
@@ -50,9 +50,12 @@ def source_word_diff(page_num, start_line, end_line, transcribed_sentences)
   # page header) than the page actually starts/ends on.
   first_words = transcribed.split(' ').first(4).join(' ')
   start_idx = source.index(first_words)
-  source = source[start_idx..-1] if start_idx
+  if start_idx
+    source = source[start_idx..-1]
+  else
+    puts "[!] Could not find #{first_words.inspect} in DJVU lines #{start_line}-#{end_line}, so the diff covers the whole range"
+  end
 
-  require 'set'
   sm_diff(source.split(' '), transcribed.split(' '))
 end
 
@@ -124,10 +127,9 @@ if __FILE__ == $PROGRAM_NAME
   OptionParser.new do |opts|
     opts.on('--page NUM', Integer, 'Page number to verify') { |n| page_num = n }
     opts.on('--lines RANGE', 'Source DJVU line range (e.g., 509-565), to diff wording against source') do |range|
-      start_str, end_str = range.split('-')
-      abort "Invalid --lines range: #{range}" unless start_str && end_str
-      start_line = start_str.to_i
-      end_line = end_str.to_i
+      start_line, end_line = parse_line_range(range)
+    rescue ArgumentError => e
+      abort e.message
     end
   end.parse!
 
@@ -155,7 +157,11 @@ if __FILE__ == $PROGRAM_NAME
 
   if start_line && end_line
     puts "[*] Source diff (text/page-#{format('%04d', page_num)}.txt vs. DJVU lines #{start_line}-#{end_line})"
-    ops = source_word_diff(page_num, start_line, end_line, sentences)
+    begin
+      ops = source_word_diff(start_line, end_line, sentences)
+    rescue ArgumentError => e
+      abort e.message
+    end
     report_word_diff(ops)
   else
     puts "[*] Skipping source diff (pass --lines=START-END to compare wording against the DJVU source)"

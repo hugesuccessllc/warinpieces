@@ -225,6 +225,11 @@ RSpec.describe 'transcribe.rb' do
         'answered the general quietly.'
       ])
     end
+
+    it 'does not treat a word that merely starts with a reporting verb as one' do
+      input = ["'Yes,' wentworth smiled."]
+      expect(fix_quotes_and_reporting_clauses(input)).to eq(input)
+    end
   end
 
   describe '#check_sentence_run (split and OCR heuristics)' do
@@ -271,6 +276,13 @@ RSpec.describe 'transcribe.rb' do
       fixed, notes = apply_ocr_fixes("about Mile. Georges and the due d'Enghien")
       expect(fixed).to eq("about Mlle. Georges and the duc d'Enghien")
       expect(notes.size).to eq(2)
+    end
+
+    it 'corrects Mile. wherever the checker would flag it, so the two share one table' do
+      ['about Mile. Georges', 'about Mile.', 'about Mile. de Georges'].each do |text|
+        expect(apply_ocr_fixes(text).first).to include('Mlle.')
+        expect(OCR_MISREADS.any? { |pattern, _replacement, _message| text.match?(pattern) }).to be(true)
+      end
     end
 
     it 'removes stray OCR dash and < marks' do
@@ -329,6 +341,31 @@ RSpec.describe 'transcribe.rb' do
         stub_const('DJVU_FILE', djvu_path)
 
         expect(extract_page_text(2, 4)).to eq("line2\nline3\nline4\n")
+      end
+    end
+
+    it 'raises on a range that is reversed, starts below 1, or runs past the end of the file' do
+      Dir.mktmpdir do |dir|
+        djvu_path = File.join(dir, 'fake_djvu.txt')
+        File.write(djvu_path, "line1\nline2\nline3\n")
+        stub_const('DJVU_FILE', djvu_path)
+
+        expect { extract_page_text(3, 2) }.to raise_error(ArgumentError, /Invalid line range 3-2/)
+        expect { extract_page_text(0, 2) }.to raise_error(ArgumentError, /Invalid line range 0-2/)
+        expect { extract_page_text(2, 4) }.to raise_error(ArgumentError, /has 3 lines/)
+        expect { extract_page_text(10, 12) }.to raise_error(ArgumentError, /has 3 lines/)
+      end
+    end
+  end
+
+  describe '#parse_line_range' do
+    it 'parses START-END into two integers' do
+      expect(parse_line_range('446-484')).to eq([446, 484])
+    end
+
+    it 'raises on anything that is not START-END' do
+      ['abc-def', '12', '12-', '-12', '1-2-3', '', nil].each do |bad|
+        expect { parse_line_range(bad) }.to raise_error(ArgumentError, /Invalid --lines range/)
       end
     end
   end
@@ -404,6 +441,24 @@ RSpec.describe 'transcribe.rb' do
         output = File.read(File.join(text_dir, 'page-0001.txt'))
         expect(output).to include('# Chapter 2')
         expect(output).to include('1. First sentence of chapter two.')
+      end
+    end
+
+    it 'warns when the previous page file is missing, since numbering restarts at 1' do
+      Dir.mktmpdir do |dir|
+        djvu_path = File.join(dir, 'fake_djvu.txt')
+        text_dir = File.join(dir, 'text')
+        Dir.mkdir(text_dir)
+
+        File.write(djvu_path, "WAR AND PEACE 2\n\njunk fragment. Third sentence here.\n")
+
+        stub_const('DJVU_FILE', djvu_path)
+        stub_const('TEXT_DIR', text_dir)
+
+        transcribe_page(2, 1, 3)
+
+        expect($stdout.string).to include('page-0001.txt not found, so numbering starts at 1')
+        expect(File.read(File.join(text_dir, 'page-0002.txt'))).to include('1. Third sentence here.')
       end
     end
   end

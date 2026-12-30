@@ -26,6 +26,11 @@ REPORTING_VERBS = %w[said asked replied answered continued went added remarked o
                      acknowledged suggested]
 REPORTING_VERBS_PATTERN = REPORTING_VERBS.join('|')
 
+# Abbreviations whose trailing period is not a sentence end. A sentence
+# that ends in one of these was almost certainly split in the wrong place.
+SPLIT_ABBREVIATIONS = %w[Mlle Mlles Mme Mmes Mr Mrs Messrs Dr St Mons Gen Col Capt Lieut Prof]
+SPLIT_ABBREVIATION_PATTERN = /\b(?:#{SPLIT_ABBREVIATIONS.join('|')})\.\z/
+
 # Chapter markers survive space normalization in clean_text by being wrapped
 # in triple brackets, e.g. "[[[CHAPTER_III]]]"
 CHAPTER_MARKER = /\[\[\[CHAPTER_([IVX]+)\]\]\]/
@@ -56,9 +61,23 @@ def find_last_sentence_number(filepath)
   nil
 end
 
+def parse_line_range(text)
+  # Parses "START-END" (1-indexed, inclusive) into [start, end]. Raises
+  # ArgumentError on anything else, since String#to_i would turn "abc" into 0.
+  match = text.to_s.match(/\A(\d+)-(\d+)\z/)
+  raise ArgumentError, "Invalid --lines range: #{text.inspect} (expected START-END)" unless match
+
+  match.captures.map(&:to_i)
+end
+
 def extract_page_text(start_line, end_line)
   # Extract text between specified (1-indexed) line numbers, inclusive.
   lines = File.readlines(DJVU_FILE)
+  unless start_line.between?(1, end_line) && end_line <= lines.length
+    raise ArgumentError,
+          "Invalid line range #{start_line}-#{end_line} (#{DJVU_FILE} has #{lines.length} lines)"
+  end
+
   lines[(start_line - 1)..(end_line - 1)].join
 end
 
@@ -72,12 +91,15 @@ OCR_NOISE = [
   [/\s*[<>]\s*/, ' ', 'stray "<" or ">" character'],
 ].freeze
 
-# Known OCR misreads of this book's French, auto-corrected. Each is a
-# plausible English word, so a spell-check would never catch them.
-OCR_FIXES = [
-  [/\bdue (?=d')/, 'duc ', '"due d\'..." is "duc d\'..." (OCR reads c as e)'],
-  [/\bMile\.(?= [A-Z])/, 'Mlle.', '"Mile." is "Mlle." (OCR drops an l)'],
-  [/\bMmc\./, 'Mme.', '"Mmc." is "Mme."'],
+# Known OCR misreads of this book's French, as [pattern, replacement, message].
+# Each is a plausible English word, so a spell-check would never catch them.
+# apply_ocr_fixes corrects them in running text, and check_sentence_run flags
+# them in an already-split page. The "Mile." lookahead covers both: running
+# text has a space after it, and a split sentence can end right at it.
+OCR_MISREADS = [
+  [/\bdue (?=d')/, 'duc ', '"due d\'..." is probably "duc d\'..." (OCR reads c as e)'],
+  [/\bMile\.(?=\s|\z)/, 'Mlle.', '"Mile." is probably "Mlle." (OCR drops an l)'],
+  [/\bMmc\./, 'Mme.', '"Mmc." is probably "Mme."'],
 ].freeze
 
 # Real hyphenated words that the line-end hyphen rejoin below would otherwise
@@ -89,7 +111,7 @@ def apply_ocr_fixes(text)
   # (with a count) so the caller can warn about it. Advisory, never fatal.
   text = text.dup
   notes = []
-  (OCR_NOISE + OCR_FIXES).each do |pattern, replacement, message|
+  (OCR_NOISE + OCR_MISREADS).each do |pattern, replacement, message|
     count = text.scan(pattern).size
     next if count.zero?
 
@@ -132,7 +154,7 @@ def normalize_text(raw_text)
   # (i.e., skip everything up to and including the first period/!/?).
   # Don't strip if the text starts with a quote — that means we're already
   # at the start of a complete quoted sentence (e.g. "'Why, you! ...").
-  text.sub!(/^[^.!?]*?[.!?]\s+/, '') unless text.match?(/\A['"'"‘’“”]/)
+  text.sub!(/^[^.!?]*?[.!?]\s+/, '') unless text.match?(/\A['"‘’“”]/)
 
   # Normalize Unicode quotes to ASCII (curly single/double quotes -> ' and ")
   text.gsub!(/[\u{2018}\u{2019}\u{201A}\u{201B}]/, "'")
@@ -156,7 +178,7 @@ def fix_quotes_and_reporting_clauses(sentences)
   sentences.flat_map do |sentence|
     next [sentence] if sentence.match?(/^__CHAPTER_/)
 
-    match = sentence.match(/^(['"])(.*?\1)([,;.]?\s*)(#{REPORTING_VERBS_PATTERN})(.*)$/i)
+    match = sentence.match(/^(['"])(.*?\1)([,;.]?\s*)(#{REPORTING_VERBS_PATTERN})\b(.*)$/i)
     next [sentence] unless match
 
     opening_quote, quoted_text, _quote_end, verb, rest = match.captures
@@ -246,19 +268,12 @@ def absorb_immediate_close(text, pos, quote_char, already_closed)
   [peek + 1, true]
 end
 
-def consume_quote(sentences, text, pos)
-  # Handles a quoted utterance starting at pos, optionally followed by a
-  # reporting clause ("she said", "he answered"). Returns the new position.
-  #
-  # A quote can run across more than one sentence before it closes (e.g.
-  # two questions asked in a row before the speaker pauses - page-6
-  # precedent: "'You don't know Abbe Morio? He's a very interesting
-  # man,'"). Terminal punctuation splits those off as their own sentences
-  # just like plain text; only the segment that actually reaches the
-  # closing quote mark keeps it.
-  quote_char = text[pos]
-  quote_start = pos
-  pos += 1
+def scan_quote_segment(text, pos, quote_char)
+  # Scans forward from pos to the end of one segment of a quoted utterance:
+  # the closing quote mark, an ellipsis, or terminal punctuation. Returns
+  # [new_pos, closed], where closed says whether the segment reached the
+  # closing quote mark (see absorb_immediate_close for one that sits right
+  # at the break).
   closed = false
 
   while pos < text.length
@@ -288,7 +303,22 @@ def consume_quote(sentences, text, pos)
     pos += 1
   end
 
-  pos, closed = absorb_immediate_close(text, pos, quote_char, closed)
+  absorb_immediate_close(text, pos, quote_char, closed)
+end
+
+def consume_quote(sentences, text, pos)
+  # Handles a quoted utterance starting at pos, optionally followed by a
+  # reporting clause ("she said", "he answered"). Returns the new position.
+  #
+  # A quote can run across more than one sentence before it closes (e.g.
+  # two questions asked in a row before the speaker pauses - page-6
+  # precedent: "'You don't know Abbe Morio? He's a very interesting
+  # man,'"). Terminal punctuation splits those off as their own sentences
+  # just like plain text; only the segment that actually reaches the
+  # closing quote mark keeps it.
+  quote_char = text[pos]
+  quote_start = pos
+  pos, closed = scan_quote_segment(text, pos + 1, quote_char)
   quote_sentence = text[quote_start...pos].strip
 
   unless closed
@@ -307,34 +337,7 @@ def consume_quote_continuation(sentences, text, pos, quote_char)
   # terminal punctuation same as consume_quote, and recurses if the quote
   # still hasn't closed by the end of this segment.
   seg_start = pos
-  closed = false
-
-  while pos < text.length
-    if text[pos] == quote_char
-      if quote_char == "'" && contraction_apostrophe?(text, pos)
-        pos += 1
-        next
-      end
-      pos += 1
-      closed = true
-      break
-    end
-
-    if (ellipsis_len = ellipsis_length_at(text, pos))
-      pos += ellipsis_len
-      break
-    end
-
-    if sentence_end_punct?(text, pos)
-      pos += 1
-      pos = absorb_trailing_ellipsis(text, pos)
-      break
-    end
-
-    pos += 1
-  end
-
-  pos, closed = absorb_immediate_close(text, pos, quote_char, closed)
+  pos, closed = scan_quote_segment(text, pos, quote_char)
   segment = text[seg_start...pos].strip
 
   unless closed
@@ -517,19 +520,6 @@ def split_into_sentences(text)
   sentences.reject(&:empty?)
 end
 
-# Abbreviations whose trailing period is not a sentence end. A sentence
-# that ends in one of these was almost certainly split in the wrong place.
-SPLIT_ABBREVIATIONS = %w[Mlle Mlles Mme Mmes Mr Mrs Messrs Dr St Mons Gen Col Capt Lieut Prof]
-SPLIT_ABBREVIATION_PATTERN = /\b(?:#{SPLIT_ABBREVIATIONS.join('|')})\.\z/
-
-# Known OCR misreads of this book's French, as [pattern, message]. Each is
-# a plausible English word, so a spell-check would never catch them.
-OCR_SUSPECTS = [
-  [/\bdue (?=d')/, '"due d\'..." is probably "duc d\'..." (OCR reads c as e)'],
-  [/\bMile\.(?=\s|\z)/, '"Mile." is probably "Mlle." (OCR drops an l)'],
-  [/\bMmc\./, '"Mmc." is probably "Mme."'],
-].freeze
-
 def suspect_sentence_break(text, next_text)
   # Returns a message if text/next_text look like one sentence that got cut
   # in two at a period that wasn't a sentence end (e.g. "...the actress,
@@ -591,7 +581,7 @@ def check_sentence_run(texts)
     warning = curly_quote_warning(text)
     problems << [:style, i, text, warning] if warning
 
-    OCR_SUSPECTS.each do |pattern, message|
+    OCR_MISREADS.each do |pattern, _replacement, message|
       problems << [:style, i, text, message] if text.match?(pattern)
     end
 
@@ -641,6 +631,8 @@ def transcribe_page(page_num, start_line, end_line)
         start_num = prev_last_sentence + 1
         puts "[*] Continuing from page #{page_num - 1} (last sentence: #{prev_last_sentence})"
       end
+    else
+      puts "[!] #{prev_page_file} not found, so numbering starts at 1"
     end
   end
 
@@ -706,10 +698,9 @@ if __FILE__ == $PROGRAM_NAME
       page_num = num
     end
     opts.on('--lines RANGE', 'Line range (e.g., 446-484)') do |range|
-      start_str, end_str = range.split('-')
-      abort "Invalid --lines range: #{range}" unless start_str && end_str
-      start_line = start_str.to_i
-      end_line = end_str.to_i
+      start_line, end_line = parse_line_range(range)
+    rescue ArgumentError => e
+      abort e.message
     end
   end.parse!
 
@@ -718,5 +709,9 @@ if __FILE__ == $PROGRAM_NAME
           "       Example: ruby transcribe.rb --page 7 --lines=446-484"
   end
 
-  transcribe_page(page_num, start_line, end_line)
+  begin
+    transcribe_page(page_num, start_line, end_line)
+  rescue ArgumentError => e
+    abort e.message
+  end
 end

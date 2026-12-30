@@ -1,6 +1,6 @@
 #!/usr/bin/env ruby
 #
-# describe.rb: Generate episode descriptions for War in Pieces
+# credit.rb: Generate episode descriptions for War in Pieces
 # Uses config.yml for global settings and readers.csv for per-episode readers
 #
 # Directory layout:
@@ -101,7 +101,7 @@ puts "[*] Processing #{episode_files.size} audio file(s)"
 first_generated = nil
 episode_files.each do |path|
   filename = File.basename(path)
-  match = filename.match(/^(\d+)\.(\d+)\.(\d+)\.(m4a|mp3)$/)
+  match = filename.match(AUDIO_NAME)
   next unless match
 
   part     = match[1].to_i
